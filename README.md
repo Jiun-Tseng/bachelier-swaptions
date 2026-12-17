@@ -1,155 +1,65 @@
 # Bachelier Swaptions
 
-**A mini version of what an exotic rates desk does every day, built in Python on real US interest-rate data.**
+## What the Project Does
 
-The project follows one simple story. A company has a floating-rate loan and
-wants protection in case rates rise. A bank sells it that protection (a cap or
-a swaption), charges a small margin, and then has to manage the risk it just
-took on. Each part of the project answers one question the bank's trader would
-ask, using the **normal (Bachelier) model** that rates desks use to price options.
+1. **Yield curve construction**  
+   Retrieves daily U.S. Treasury constant-maturity yields from FRED (3-month to 30-year) and constructs a discount curve. All subsequent valuations are performed relative to this curve.
 
-## The six parts
+2. **Swap valuation and DV01**  
+   Prices a 5-year, $100 million interest-rate swap and computes its DV01—the dollar sensitivity to a 1 basis-point parallel shift in the curve. DV01 is the fundamental unit of risk on a rates desk.
 
-### 1. Where are interest rates right now? (the yield curve)
-Downloads daily US Treasury yields from FRED (free, no key needed), from
-3 months to 30 years, and builds a discount curve from them. Everything else
-is priced off this curve.
-*Output:* `figures/01_curve.png`, today's rates by maturity.
+3. **Bachelier pricing of rate protection**  
+   Prices a cap and a European swaption under the Bachelier model and reports the principal Greeks in dollar terms:
 
-### 2. How much does a plain swap move when rates move? (swap and DV01)
-Prices a 5-year, $100M interest-rate swap and measures its **DV01**: how many
-dollars it gains or loses when rates move by 0.01% (1 basis point). DV01 is
-the basic unit of risk on any rates desk.
-*Output:* the swap table in `results/summary.md`.
+   | Greek | Meaning | Desk application |
+   |-------|---------|------------------|
+   | Delta | Sensitivity of price to a small move in rates | Size of the immediate swap hedge |
+   | Gamma | Rate of change of delta | Frequency of hedge adjustments |
+   | Vega  | Sensitivity of price to a change in volatility | Hedged with other options |
+   | Theta | Daily time decay | The carry earned by the option seller |
 
-### 3. What's the insurance worth? (Bachelier pricing)
-Prices two kinds of rate protection with the Bachelier model:
-- a **cap**, which pays when rates rise above a set level, and
-- a **swaption**, the right (not the obligation) to enter a swap later
-  at a rate agreed today.
+4. **Greeks through time**  
+   Illustrates the evolution of delta, gamma, and vega as expiry approaches. Gamma exhibits a pronounced spike near the strike immediately prior to expiry, while vega declines—underscoring why expiry and reset dates constitute material risk events.
 
-For each, it calculates the **Greeks** in dollars:
+5. **Principal-component analysis of the curve**  
+   Applies principal component analysis to approximately twelve years of daily yield changes (2015–present). Three dominant factors emerge:
+   - **Level**: parallel shifts across the curve
+   - **Slope**: steepening or flattening
+   - **Curvature**: relative movement of intermediate maturities  
 
-| Greek | Plain meaning | How a desk uses it |
-|---|---|---|
-| Delta | How much the price moves when rates move a little | How much swap hedge to hold right now |
-| Gamma | How fast delta changes | How often the hedge needs adjusting |
-| Vega | How much the price moves when volatility changes | Hedged by buying or selling other options |
-| Theta | How much value is lost each day as time passes | The daily "rent" an option seller collects |
+   In the observed data, the curvature factor is driven primarily by the 3- and 6-month bills moving relative to the 2- to 5-year sector, rather than the conventional symmetric “middle versus both ends” profile. The three factors collectively explain the large majority of daily variation. The analysis then quantifies the P&L impact of a one-standard-deviation move in each factor on both the swap and the swaption.
 
-*Output:* the options table in `results/summary.md`.
+6. **Hedging simulation**  
+   Replicates a simplified dealer transaction across 20,000 paths. The bank sells a 1-year, $100 million cap at 110 bp of normal volatility against a fair-value volatility of 100 bp, thereby capturing an approximate $40,000 margin, and subsequently delta-hedges daily. Outcomes are examined across a range of realized-volatility regimes as well as the unhedged case.  
 
-### 4. How does the risk change over time? (Greeks chart)
-Shows how delta, gamma and vega change as expiry gets closer. The key
-picture: **gamma spikes at the strike right before expiry, and vega fades
-away.** That's why expiry and reset dates are risk events for a desk.
-*Output:* `figures/02_greeks.png`.
+   Hedging does not generate the profit; it preserves it. When realized volatility remains close to the volatility at which the option was sold, the desk largely retains its margin. When realized volatility is materially higher, the cost of continuous re-hedging erodes that margin. In the absence of hedging, average P&L is comparable, but the left tail exceeds $1 million.
 
-### 5. How does the whole curve tend to move? (PCA)
-Runs principal component analysis on about 12 years of daily rate changes (2015 to today)
-(the same technique used for ancestry maps in genetics). Three typical
-movements come out:
-- **Level**: all rates move up or down together
-- **Slope**: the curve gets steeper or flatter
-- **Curvature**: the middle of the curve bends relative to the ends
-
-In this data the curvature factor is mostly the 3- and 6-month bill rates
-moving against the 2- to 5-year yields, rather than the textbook symmetric
-"middle versus both ends" shape.
-
-Together they explain almost all daily moves. The project then measures how
-much the swap and the swaption gain or lose in a typical move of each.
-*Output:* `figures/03_pca_loadings.png` and the PCA table.
-
-### 6. Does the bank actually make money? (hedging simulation)
-Replays a simple deal 20,000 times. The bank sells a 1-year, $100M cap at
-110 bp of volatility while the fair value uses 100 bp, so it charges about
-a $40,000 margin. It then hedges every day. The simulation shows the bank's
-profit when rates turn out calm, normal or wild, and what happens with no
-hedging at all.
-
-The lesson: **hedging doesn't create the profit, it protects it.** If rates
-move about as much as expected, the bank keeps roughly its margin. If they
-move more, the cost of constant re-hedging eats the margin. Without hedging,
-the average profit is about the same, but bad years lose over $1 million.
-*Output:* `figures/04_hedge_sim.png` and the simulation table.
+Numerical results are written to [`results/summary.md`](results/summary.md). Figures are saved in `figures/`.
 
 ## Results
 
-The latest numbers are in [`results/summary.md`](results/summary.md).
-
 | | |
 |---|---|
-| ![curve](figures/01_curve.png) | ![greeks](figures/02_greeks.png) |
-| ![pca](figures/03_pca_loadings.png) | ![hedge](figures/04_hedge_sim.png) |
+| ![Yield curve](figures/01_curve.png) | ![Greeks](figures/02_greeks.png) |
+| ![PCA loadings](figures/03_pca_loadings.png) | ![Hedging simulation](figures/04_hedge_sim.png) |
 
-## Why the Bachelier model
+## Why the Bachelier Model
 
-The Bachelier model assumes rates move by random amounts of a fixed typical
-size (in basis points per year), no matter how high or low the rate is.
-Black-Scholes instead assumes moves proportional to the level of the rate,
-which breaks down when rates are near zero or negative. That's why rates
-desks quote volatility in basis points ("normal vol").
+The Bachelier model assumes that rates evolve according to arithmetic Brownian motion, producing additive, normally distributed increments of roughly constant absolute magnitude (basis points per year). This formulation remains well-behaved when rates approach zero or become negative, in contrast to the lognormal assumption of the Black model. Consequently, rates desks quote and risk-manage volatility in basis points (“normal vol”).
 
-The price of an option that pays when the rate ends above a strike is
+The price of an option that pays when the forward rate finishes above the strike is given by
 
-`Price = (F - K) N(d) + sigma sqrt(T) phi(d)`, with `d = (F - K) / (sigma sqrt(T))`
+$$
+\text{Price} = (F - K)\,N(d) + \sigma\sqrt{T}\,\phi(d), \qquad d = \frac{F - K}{\sigma\sqrt{T}}
+$$
 
-where F is the forward rate, K the strike, T the time to expiry and sigma the
-volatility. The first part is the value from where rates are today; the second
-is the value from uncertainty. At the money, the price is about
-`0.4 x sigma x sqrt(T)`.
+where $F$ is the forward rate, $K$ the strike, $T$ the time to expiry, $\sigma$ the normal volatility, $N$ the cumulative distribution function of the standard normal, and $\phi$ its density. At the money the price is approximately $0.4\,\sigma\sqrt{T}$.
 
-## Run it
+## Running the Project
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q          # checks the math (10 tests)
-python run_all.py            # downloads data, writes figures/ and results/summary.md
+python -m pytest -q          # 10 tests covering the formula, Greeks, curve, and simulation
+python run_all.py            # downloads data and writes figures/ and results/summary.md
 ```
-
-Options: `--vol 90` to assume a different volatility (bp per year),
-`--start 2010-01-01` for a longer history, `--synthetic` for an offline test
-run on made-up data (all outputs are clearly labeled as synthetic).
-
-The tests check the pricing formula against put-call parity, the Greeks
-against finite differences, the curve against the input yields, and the
-simulation against the expected margin.
-
-## Simplifications (on purpose)
-
-- Treasury yields stand in for swap rates, with annual payments. Yields
-  between the quoted maturities are filled in with a smooth curve that never
-  overshoots the quotes (PCHIP). The 1-year forward rates still rise to about
-  6.5% between 10 and 20 years. That hump is real: the 20-year Treasury
-  yields more than both the 10-year and the 30-year, and forwards have to run
-  well above the yields to produce that rise.
-- One volatility number for every option. Real swaption volatility quotes
-  come from paid data (such as Bloomberg), so 100 bp is an assumption, and
-  there is no volatility smile.
-- The hedging simulation is a one-payment toy with no discounting or
-  trading costs.
-
-## Next steps
-
-- Calibrate to real swaption volatilities and add a smile (SABR model).
-- Hedge vega with a second option and measure the leftover risk.
-- Price a real exotic, such as a range accrual or a Bermudan swaption, by
-  Monte Carlo simulation.
-
-## Project layout
-
-```
-bachelier_swaptions/
-  data.py       downloads and caches Treasury data; synthetic test data
-  curve.py      builds the discount curve
-  swap.py       swap value and DV01
-  bachelier.py  Bachelier pricing, Greeks, caps and swaptions
-  pca.py        level, slope and curvature
-  hedge_sim.py  the dealer hedging simulation
-run_all.py      runs everything and writes figures/ and results/
-tests/          checks on the math
-```
-
-*By Jiun Tseng.*
